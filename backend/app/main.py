@@ -2,12 +2,16 @@
 
 from pathlib import Path
 
-from fastapi import FastAPI, Request
+from fastapi import Depends, FastAPI, Request
 from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
+from sqlalchemy import text
+from sqlalchemy.exc import SQLAlchemyError
+from sqlalchemy.orm import Session
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from app.customers import router as customers
+from app.database import get_db
 from app.menu import router as menu
 from app.orders import router as orders
 from app.orders.service import OrderError
@@ -40,5 +44,10 @@ def http_error(_: Request, error: StarletteHTTPException) -> JSONResponse:
 
 
 @app.get("/health")
-def health() -> dict[str, str]:
+def health(db: Session = Depends(get_db)) -> dict[str, str]:
+    """Ok only while the database answers, so a container check also catches a lost database."""
+    try:
+        db.execute(text("SELECT 1"))
+    except SQLAlchemyError:
+        raise StarletteHTTPException(503, "database unavailable") from None
     return {"status": "ok"}

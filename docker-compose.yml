@@ -1,0 +1,108 @@
+# Kiosko, whole stack on one machine:  docker compose up -d --build
+#
+#   caddy (80/443, HTTPS) ──/api/*────> api (8001)  ──> backend (8010) ──> db (Postgres)
+#                         └─/images/*─────────────────> backend
+#
+# Only caddy publishes ports; db, backend and api are reachable only inside this stack.
+# All configuration comes from the environment: put it in a `.env` file next to this one
+# (copy .env.example). Nothing secret is in an image or in this file.
+#
+# The agent API keeps chats in memory, so it must stay ONE container: never scale it.
+
+x-logging: &logging
+  driver: json-file
+  options: { max-size: "10m", max-file: "3" }  # a small VM disk must not fill with logs
+
+x-hardened: &hardened
+  restart: unless-stopped
+  logging: *logging
+  security_opt: ["no-new-privileges:true"]
+  cap_drop: [ALL]
+
+services:
+  db:
+    <<: *hardened
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: menu
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+      POSTGRES_DB: restaurant
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    cap_add: [CHOWN, DAC_OVERRIDE, FOWNER, SETGID, SETUID]  # what the postgres entrypoint needs
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U menu -d restaurant"]
+      interval: 5s
+      timeout: 5s
+      retries: 15
+
+  # Creates the tables and loads the menu, then exits. Safe to repeat: rows are matched by id.
+  seed:
+    image: kiosko-backend  # built by the backend service below
+    logging: *logging
+    restart: "no"
+    command: ["python", "-m", "app.seed"]
+    environment:
+      DATABASE_URL: postgresql+psycopg://menu:${POSTGRES_PASSWORD}@db:5432/restaurant
+    depends_on:
+      db: { condition: service_healthy }
+    read_only: true
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: [ALL]
+
+  backend:
+    <<: *hardened
+    image: kiosko-backend
+    build: ./backend
+    environment:
+      DATABASE_URL: postgresql+psycopg://menu:${POSTGRES_PASSWORD}@db:5432/restaurant
+    depends_on:
+      db: { condition: service_healthy }
+      seed: { condition: service_completed_successfully }
+    read_only: true
+    tmpfs: [/tmp]
+
+  api:
+    <<: *hardened
+    image: kiosko-api
+    build: .
+    env_file: .env  # LLM_*, SARVAM_*, OUTLET_CODE, limits...
+    environment:
+      BACKEND_URL: http://backend:8010  # wins over anything in .env
+    depends_on:
+      backend: { condition: service_healthy }
+    read_only: true
+    tmpfs: [/tmp]
+
+  # The built page is in the `web` image, which holds only files and cannot run. It is built
+  # here (scale 0: never started) and handed to caddy as the build context `site`.
+  web:
+    image: kiosko-web
+    build: ./web
+    scale: 0
+
+  caddy:
+    <<: *hardened
+    image: kiosko-caddy
+    build:
+      context: ./caddy
+      additional_contexts:
+        site: service:web
+    environment:
+      DOMAIN: ${DOMAIN:-localhost}
+    ports:
+      - "${HTTP_PORT:-80}:80"
+      - "${HTTPS_PORT:-443}:443"
+      - "${HTTPS_PORT:-443}:443/udp"  # HTTP/3
+    cap_add: [NET_BIND_SERVICE]
+    volumes:
+      - caddy_data:/data  # the certificates: keep them, or Let's Encrypt rate limits bite
+      - caddy_config:/config
+    depends_on:
+      api: { condition: service_healthy }
+      backend: { condition: service_healthy }
+
+volumes:
+  pgdata:
+  caddy_data:
+  caddy_config:

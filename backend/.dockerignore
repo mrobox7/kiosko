@@ -1,0 +1,10 @@
+# Allowlist: nothing goes into the build context unless it is named below, so a .env, .venv,
+# .git or test cache can never end up in the image.
+*
+!pyproject.toml
+!uv.lock
+!app
+!seed
+!static
+**/__pycache__
+**/*.pyc

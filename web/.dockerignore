@@ -1,0 +1,12 @@
+# Allowlist for the web image: nothing goes into the build context unless it is named below, so
+# node_modules (built for this machine), dist, .git and any .env can never end up in the image.
+*
+!package.json
+!package-lock.json
+!index.html
+!vite.config.ts
+!tsconfig.json
+!tsconfig.app.json
+!tsconfig.node.json
+!public
+!src

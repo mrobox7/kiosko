@@ -32,6 +32,13 @@ def test_starting_a_session_needs_no_login_and_greets_an_unknown_customer() -> N
     assert server.requests == [("GET", "/catalog/version")]  # only the menu version is checked
 
 
+def test_health_answers_without_touching_the_ordering_server() -> None:
+    client, server = client_with()
+    response = client.get("/health")
+    assert response.status_code == 200 and response.json() == {"status": "ok"}
+    assert server.requests == []
+
+
 def test_a_message_gets_a_reply_and_a_trace() -> None:
     client, _ = client_with(plan({"type": "chat"}), say("Hello."))
     sid = start(client)["session_id"]

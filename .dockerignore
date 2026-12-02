@@ -1,0 +1,8 @@
+# Allowlist for the agent API image: nothing goes into the build context unless it is named below,
+# so .env, .git, .venv, tests, caches, backend/ and web/ can never end up in the image.
+*
+!pyproject.toml
+!uv.lock
+!app
+**/__pycache__
+**/*.pyc

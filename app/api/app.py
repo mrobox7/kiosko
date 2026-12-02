@@ -62,6 +62,12 @@ def create_app(runtime: Runtime, idle_timeout_s: float | None = None) -> FastAPI
 
     app.include_router(kiosk_router(runtime, chat_of, view))
 
+    @app.get("/health")
+    def health() -> dict[str, str]:
+        """Up while the process answers. It does not call the ordering server, so a restart of
+        that does not make this container look dead."""
+        return {"status": "ok"}
+
     @app.post("/api/sessions", status_code=201)
     def start() -> SessionOut:
         """The next customer at the lane: a chat with one order and nobody identified yet."""

@@ -1,0 +1,35 @@
+# The public entry point: HTTPS, the built kiosk page, and two forwarded paths.
+# DOMAIN comes from the environment (see docker-compose.yml). A real domain gets a free
+# certificate from Let's Encrypt automatically; "localhost" gets a local one for testing.
+{$DOMAIN:localhost} {
+	encode zstd gzip
+
+	# Only /images of the ordering server is public. Nothing else of it is reachable from here.
+	handle /images/* {
+		reverse_proxy backend:8010
+	}
+
+	# The agent API, including the voice websocket (reverse_proxy upgrades it by itself).
+	handle /api/* {
+		reverse_proxy api:8001
+	}
+
+	# The page. Built files are named by their content, so they can be cached for good;
+	# index.html must always be fetched fresh so a new build is picked up.
+	handle {
+		root * /srv
+		@assets path /assets/* /vad/*
+		header @assets Cache-Control "public, max-age=31536000, immutable"
+		@page not path /assets/* /vad/*
+		header @page Cache-Control "no-cache"
+		try_files {path} /index.html
+		file_server
+	}
+
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options "nosniff"
+		Referrer-Policy "same-origin"
+		-Server
+	}
+}
