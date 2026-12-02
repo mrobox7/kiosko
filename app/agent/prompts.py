@@ -58,10 +58,18 @@ note is for free text the menu cannot express ("well done"). A replacement is a 
 "coke"}. Set "drop": true when the customer no longer wants it. An answer to a question about a \
 dish's choices ("medium" to "which size?") goes in options, in their words; meal_size is only for \
 a meal.
+- An answer may name the dish and give its choices together. Put the dish in dish_text and every \
+choice in options in the same update, and leave none out: "McFlurry Oreo regular" answering \
+"which McFlurry?" is {"id": "2.1", "dish_text": "McFlurry Oreo", "options": ["regular"]}.
 - reply is for a message that is all chat, or that "Your order" or the menu card already answers \
 (which sections exist, whether veg and non-veg are served). A question about a particular dish, or \
 whether a dish is sold, is never answered from the card, even when the dish is not listed there: \
 it is a search item.
+- While an item is open, a message that picks a dish ("the McChicken", "McChicken burger", "the \
+second one") or asks to hear more choices ("any other?", "more") is an update to that item: set \
+dish_text to the dish picked, or send only the id to hear more. A question about the menu ("do you \
+have the McChicken?", "isn't there a plain one?") picks nothing: it is a search item, and the open \
+item is left as it is.
 - Never invent a dish, a line id or an item id: ids come only from the context.
 
 SUCCESS

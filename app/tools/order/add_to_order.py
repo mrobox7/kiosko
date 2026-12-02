@@ -5,7 +5,7 @@ from typing import Literal
 from pydantic import BaseModel, Field, model_validator
 
 from app.backend.errors import BackendError
-from app.backend.models import Dish, Order
+from app.backend.models import Dish, OptionGroup, Order
 from app.menu.lookup import LookupFailed, find_options, resolve_dish
 from app.menu.names import dish_name
 from app.menu.questions import INLINE, options_of
@@ -41,6 +41,16 @@ class AddToOrderArgs(BaseModel):
     def _dish_or_id(self) -> AddToOrderArgs:
         exactly_one(self.dish, self.dish_id, "dish / dish_id")
         return self
+
+
+def _said_question(group: OptionGroup, few: bool) -> str:
+    """One missing choice as it is asked aloud: no prices, and 'or' before the last option."""
+    ask = f"which {group.name.lower()} would you like"
+    if not few:
+        return f"{ask}? There are {len(group.options)} options."
+    names = options_of(group, prices=False)
+    listed = f"{', '.join(names[:-1])} or {names[-1]}" if len(names) > 1 else names[0]
+    return f"{ask}: {listed}?"
 
 
 class AddToOrder(Tool[AddToOrderArgs]):
@@ -83,7 +93,7 @@ class AddToOrder(Tool[AddToOrderArgs]):
                 raise ToolAborted(exc, Update(order=started)) from exc
             if refusal.error.code == "incomplete":
                 refusal.error.message = "Some choices are still needed."
-                refusal.error.hint = self._ask(dish, exc)
+                refusal.error.hint = self._ask(dish, exc, ctx.spoken)
             if started is not None and refusal.update is None:
                 refusal.update = Update(order=started)
             return refusal
@@ -99,7 +109,7 @@ class AddToOrder(Tool[AddToOrderArgs]):
         return ToolResult(ok=True, data=data, changed=True, update=Update(order=order))
 
     @staticmethod
-    def _ask(dish: Dish, exc: BackendError) -> str:
+    def _ask(dish: Dish, exc: BackendError, spoken: bool) -> str:
         """The question for the choices still missing, as it can be put to the customer: it names
         the dish and lists the options, so it needs nothing around it to make sense."""
         groups = {g.id: g for g in dish.option_groups}
@@ -111,12 +121,17 @@ class AddToOrder(Tool[AddToOrderArgs]):
             group = groups.get(issue.get("group_id") or -1)
             if group is None:
                 continue
-            if len(group.options) <= INLINE:
+            few = len(group.options) <= INLINE
+            if spoken:
+                asked.append(_said_question(group, few))
+            elif few:
                 asked.append(f"which {group.name}? {', '.join(options_of(group))}")
             else:
                 asked.append(f"which {group.name}? There are {len(group.options)} options")
         if not asked:
             return f"For the {name}, a choice is still needed. What would you like?"
+        if spoken:
+            return f"For the {name}, " + " And ".join(asked)
         return f"For the {name}, " + "; and ".join(asked) + "."
 
     @staticmethod

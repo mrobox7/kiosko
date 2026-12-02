@@ -52,6 +52,11 @@ def _spoken(order: Order, placed: bool) -> str:
     return f"{head}You have {have}. The total is {spoken_amount(order.total)}."
 
 
+def changed(items: list[Item]) -> bool:
+    """Whether this turn added, removed or re-counted something on the order."""
+    return any(i.status == "done" and i.kind in CHANGES for i in items)
+
+
 def order_summary(order: Order | None, items: list[Item], spoken: bool) -> str:
     """The summary to end the reply with: after the order was placed or changed this turn, or when
     the customer asked to hear it. Empty otherwise, so a plain answer is not followed by a list."""
@@ -59,7 +64,8 @@ def order_summary(order: Order | None, items: list[Item], spoken: bool) -> str:
         return ""
     done = {i.kind for i in items if i.status == "done"}
     placed = "place" in done and order.status == "confirmed"
-    if not placed and not done.intersection((*CHANGES, "show_order")):
+    heard = ("show_order",) if spoken else (*CHANGES, "show_order")  # a spoken add is not read back
+    if not placed and not done.intersection(heard):
         return ""
     if not order.lines:
         return "Your order is empty."

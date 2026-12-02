@@ -175,13 +175,11 @@ def test_what_the_customer_cannot_eat_is_kept_and_shown_to_the_next_call() -> No
 # --- voice
 
 
-def test_a_spoken_turn_gets_the_voice_rules_and_a_summary_in_words() -> None:
+def test_a_spoken_turn_gets_the_voice_rules_and_no_read_back_of_an_add() -> None:
     graph, llm, config, _, _ = build([understood(TIKKI), say("Added.")])
     out = send(graph, config, "a tikki burger", spoken=True)
     assert "Voice mode" in llm.calls[1].system
-    assert (
-        out["reply"] == "Added. You have one McAloo Tikki. The total is eighty rupees. " + CLOSING
-    )
+    assert out["reply"] == "Added. " + CLOSING
 
 
 def test_a_typed_turn_gets_no_voice_rules() -> None:
@@ -213,7 +211,8 @@ def test_the_summary_is_only_written_when_the_order_changed() -> None:
     shown = Item(id="3", kind="show_order", status="done")
     assert order_summary(order, [shown], False) == "Your order:\n2 × Coke\nTotal ₹251.00"
     assert order_summary(order, [changed], False) == "Your order:\n2 × Coke\nTotal ₹251.00"
-    assert order_summary(order, [changed], True) == (
+    assert order_summary(order, [changed], True) == ""  # a spoken add is not read back
+    assert order_summary(order, [shown], True) == (
         "You have two Coke. The total is two hundred fifty one rupees."
     )
 
@@ -251,7 +250,7 @@ def test_a_missing_choice_is_asked_by_code_whatever_the_model_said(words: str) -
     assert reply.endswith("options.")  # the question is last, so the customer answers it
 
 
-def test_the_question_follows_the_order_summary() -> None:
+def test_no_order_summary_while_a_question_is_open() -> None:
     session, _, _ = make_session(
         [
             plan(
@@ -262,7 +261,8 @@ def test_the_question_follows_the_order_summary() -> None:
         ]
     )
     reply = session.send("a mcspicy and a float").text
-    assert reply.index("Your order:") < reply.index("For the Float, which Flavour?")
+    assert "Your order:" not in reply and "Total" not in reply
+    assert reply.endswith("options.")
 
 
 def test_a_turn_with_only_questions_needs_no_model_words() -> None:
@@ -288,3 +288,15 @@ def test_the_closing_question_is_asked_only_when_nothing_else_is_open() -> None:
     graph, _, config, _, _ = build([understood(TIKKI), say("Added.")])
     assert send(graph, config, "a tikki burger")["reply"].endswith(CLOSING)
     assert CLOSING not in _asked_float("")  # a choice is still open, so that is the question
+
+
+def test_only_the_first_of_several_open_questions_is_put() -> None:
+    session, _, _ = make_session(
+        [
+            plan({"type": "add_item", "dish": "float"}, {"type": "add_item", "dish": "mc flurry"}),
+            say("Sure."),
+        ]
+    )
+    reply = session.send("a float and a flurry").text
+    assert reply.count("?") == 1 and "Float" in reply  # the flurry question waits its turn
+    assert "flurry" not in reply.lower()

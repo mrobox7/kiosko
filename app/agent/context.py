@@ -2,6 +2,7 @@
 shown to the model. Nothing here shows a price or a total: those are added to the reply by code."""
 
 import json
+import re
 
 from app.agent.items import HELD, LOOKUP_DOWN, Item
 from app.agent.state import State, Turn
@@ -144,17 +145,27 @@ def _done(item: Item) -> str | None:
 
 
 def ask_text(item: Item) -> str:
-    """The question an open item puts to the customer, as it is said to them."""
+    """The question an open item puts to the customer, as it is said to them. Choices the question
+    does not already name follow it as a short list."""
     question = item.question or "What would you like?"
-    if item.candidates and not all(c in question for c in item.candidates):
-        question += f" Choices: {', '.join(item.candidates)}."
+    names = [re.sub(r"^line \d+: ", "", c) for c in item.candidates]
+    if names and not all(n in question for n in names):
+        listed = f"{', '.join(names[:-1])} or {names[-1]}" if len(names) > 1 else names[0]
+        question += f" {listed}?"
     return question
 
 
-def open_questions(items: list[Item]) -> list[str]:
-    """Every question this turn leaves open. Code puts them to the customer itself, after the
-    model's words, so a question is never left out or put about the wrong dish."""
-    return [ask_text(i) for i in items if i.status == "needs_user"]
+def first_open(items: list[Item]) -> Item | None:
+    """The question to put now: one at a time, in the order the customer said the dishes. The
+    others stay open and are put as each is answered."""
+    return next((i for i in items if i.status == "needs_user"), None)
+
+
+def next_question(items: list[Item]) -> str:
+    """The one question code puts to the customer after the model's words, or "" if none is open.
+    Code asks it, not the model, so a question is never left out or put about the wrong dish."""
+    item = first_open(items)
+    return ask_text(item) if item else ""
 
 
 def has_news(items: list[Item]) -> bool:
@@ -197,11 +208,12 @@ def turn_report(items: list[Item], order: Order | None) -> str:
     order. The reply is phrased from these lines alone, so it never has to read a status, an id or
     a field name, and cannot claim what no line says."""
     facts: list[str] = []
+    asking = first_open(items)
     for item in items:
         if item.status == "done":
             line = _done(item)
         elif item.status == "needs_user":
-            line = _ask(item)
+            line = _ask(item) if item is asking else None  # the rest wait their turn
         elif item.status == "failed":
             line = _failed(item)
         else:

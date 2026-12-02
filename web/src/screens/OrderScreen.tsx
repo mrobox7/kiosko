@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { AssistantPanel } from '../components/assistant/AssistantPanel'
 import { ItemSheet } from '../components/item/ItemSheet'
 import { HomeMenu } from '../components/menu/HomeMenu'
@@ -18,11 +18,13 @@ export function OrderScreen({
   session,
   order,
   poke,
+  onTalking,
 }: {
   menu: Menu
   session: SessionInfo
   order: ReturnType<typeof useOrder>
   poke: () => void
+  onTalking: (talking: boolean) => void
 }) {
   const [dish, setDish] = useState<{ dish: Dish | null; opened: number; open: boolean }>({
     dish: null,
@@ -34,6 +36,8 @@ export function OrderScreen({
   const [reviewing, setReviewing] = useState(false)
   const [confirmingStartOver, setConfirmingStartOver] = useState(false)
   const assistant = useAssistant(session, order.refresh, poke)
+  const talking = assistant.voice?.state === 'speaking'
+  useEffect(() => onTalking(talking), [talking, onTalking])
   const lines = session.order?.lines.length ?? 0
 
   const dishes = useMemo(() => new Map(menu.dishes.map((d) => [d.id, d])), [menu])

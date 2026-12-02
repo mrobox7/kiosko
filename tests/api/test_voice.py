@@ -96,10 +96,7 @@ def test_a_voice_turn_can_order_and_the_order_shows_in_the_session() -> None:
     with rig.client.websocket_connect(rig.url) as ws:
         ws.send_bytes(b"clip")
         events = until_reply(ws)
-    assert events[-1]["text"] == (  # the words are the model's, the summary after them is code's
-        "Two tikki burgers. You have two McAloo Tikki. The total is one hundred sixty rupees. "
-        + CLOSING
-    )
+    assert events[-1]["text"] == "Two tikki burgers. " + CLOSING  # a spoken add is not read back
     shown = rig.client.get(f"/api/sessions/{rig.sid}").json()["order"]
     assert [(i["name"], i["quantity"]) for i in shown["lines"]] == [("McAloo Tikki", 2)]
 

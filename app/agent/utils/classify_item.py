@@ -66,26 +66,32 @@ def _phone(item: Item) -> Item:
     return _with(item, "ready")
 
 
-def _which(said: str, names: list[str]) -> str:
+def _or(names: list[str]) -> str:
+    return f"{', '.join(names[:-1])} or {names[-1]}" if len(names) > 1 else "".join(names)
+
+
+def _which(said: str, names: list[str], more: int) -> str:
     """The question for several dishes that fit what was said: a kind of dish they all are ("burger")
     or a near miss ("diet coke")."""
     squash = str.maketrans("", "", " -")
     key = said.lower().translate(squash)
-    listed = f"{', '.join(names[:-1])} or {names[-1]}" if len(names) > 1 else names[0]
+    listed = _or(names)
     if len(names) > 1 and all(key in n.lower().translate(squash) for n in names):
-        return f"We have a few {said} options: {listed}. Which one would you like?"
-    return f"Do you mean {listed}?"
+        question = f"We have a few {said} options: {listed}. Which one would you like?"
+    else:
+        question = f"For the {said}, did you mean {listed}?"
+    return f"{question} Or say more to hear others." if more else question
 
 
 def _add(item: Item, dishes: Sequence[Dish]) -> Item:
     if not item.dish_text:
         return _ask(item, "Which dish would you like?")
-    verdict = pick(item.dish_text, dishes)
+    verdict = pick(item.dish_text, dishes, item.shown)
     if verdict.kind == "none":
         return _with(item, "needs_search")  # not a name: the searcher may know what is meant
     if verdict.dish is None:
         names = [dish_name(d.name) for d in verdict.candidates]
-        return _ask(item, _which(item.dish_text, names), names)
+        return _ask(item, _which(item.dish_text, names, verdict.more), names)
     options, size = item.options, item.meal_size
     if size and not verdict.dish.meal_offers:  # no meal here, so "Medium" can only be a choice
         options, size = [*options, size], None
@@ -103,7 +109,9 @@ def _line(item: Item, lines: Sequence[Line]) -> Item:
         return _with(item, "ready")
     shown = [f"line {ln.id}: {dish_name(ln.name)}" for ln in lines]
     if not item.dish_text:
-        return _ask(item, "Which item on your order?", shown)
+        on_it = [dish_name(ln.name) for ln in lines]
+        which = f"Which item on your order: {_or(on_it)}?" if on_it else "Which item on your order?"
+        return _ask(item, which, shown)
     try:
         found = find_line(lines, item.dish_text)
     except LookupFailed as problem:

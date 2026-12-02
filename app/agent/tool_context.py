@@ -20,6 +20,7 @@ def tool_context(state: State, services: Services) -> ToolContext:
         usual=tuple(state.get("usual", [])),
         allergies=tuple(state.get("allergies", [])),
         veg_only=state.get("veg_only", False),
+        spoken=state.get("spoken", False),
     )
 
 

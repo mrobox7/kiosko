@@ -18,6 +18,7 @@ from app.llm.contract import LLMError, LLMResponse
 from app.llm.messages import Message
 from app.llm.tool_spec import spec_of
 from app.menu.card import render_card
+from app.menu.fuzzy import MORE, MOST
 from app.menu.menu import Menu
 
 logger = logging.getLogger(__name__)
@@ -57,6 +58,9 @@ def apply(
             del items[edit.id]
         else:
             changes = edit.model_dump(exclude={"id", "drop"}, exclude_none=True)
+            if found.status == "needs_user" and found.candidates:  # put again: show more of them
+                if changes.get("dish_text", found.dish_text) == found.dish_text:
+                    changes["shown"] = min(found.shown + MORE, MOST)
             items[edit.id] = classify_item(found.model_copy(update=changes), menu.dishes, order)
     new = [
         classify_item(Item(id=f"{turn}.{n}", **draft.model_dump()), menu.dishes, order)

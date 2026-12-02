@@ -9,10 +9,13 @@ from app.menu.names import option_name
 INLINE = 8  # a question with more options than this shows a count until it is opened
 
 
-def options_of(group: OptionGroup, options: list[Option] | None = None) -> list[str]:
+def options_of(
+    group: OptionGroup, options: list[Option] | None = None, *, prices: bool = True
+) -> list[str]:
+    """The option names, each with its price change unless `prices` is off (as when read aloud)."""
     return [
         option_name(o.name)
-        if not o.price_delta
+        if not (prices and o.price_delta)
         else f"{option_name(o.name)} ({'+' if o.price_delta > 0 else '-'}₹{abs(o.price_delta):g})"
         for o in (group.options if options is None else options)
     ]

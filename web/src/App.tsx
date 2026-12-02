@@ -2,6 +2,7 @@ import { useCallback } from 'react'
 import { KEEPALIVE_MS, TIMED_OUT, useOrder } from './hooks/useOrder'
 import { useIdle } from './hooks/useIdle'
 import { useMenu } from './hooks/useMenu'
+import { useSpeakHold } from './hooks/useSpeakHold'
 import { useTheme } from './hooks/useTheme'
 import { OrderScreen } from './screens/OrderScreen'
 import { PlacedScreen } from './screens/PlacedScreen'
@@ -23,8 +24,11 @@ export default function App() {
   })
   const done = useCallback(() => order.leave(), [order])
 
-  if (session?.status === 'placed' && session.order) return <PlacedScreen order={session.order} onDone={done} />
-  if (session && menu) return <OrderScreen key={session.session_id} menu={menu} session={session} order={order} poke={poke} />
+  const { held, setTalking } = useSpeakHold(session)
+
+  if (!held && session?.status === 'placed' && session.order) return <PlacedScreen order={session.order} onDone={done} />
+  const shown = held ?? session
+  if (shown && menu) return <OrderScreen key={shown.session_id} menu={menu} session={shown} order={order} poke={poke} onTalking={setTalking} />
 
   return (
     <WelcomeScreen

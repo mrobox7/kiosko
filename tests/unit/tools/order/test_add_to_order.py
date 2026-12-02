@@ -1,5 +1,7 @@
 """add_to_order against a stand-in for the ordering server."""
 
+from dataclasses import replace
+
 import httpx
 
 from app.tools.order.add_to_order import AddToOrderArgs
@@ -219,6 +221,18 @@ def test_an_unanswered_question_comes_back_with_its_options() -> None:
     result = tools.dispatch("add_to_order", {"dish_id": 5}, ctx)
     assert result.error is not None
     assert result.error.hint == "For the McSpicy Chicken, which Sauce? Tomato Ketchup, No Sauce."
+
+
+def test_a_spoken_question_is_worded_to_be_heard() -> None:
+    ctx, _, tools = setup()
+    result = tools.dispatch("add_to_order", {"dish_id": 5}, replace(ctx.ctx, spoken=True))
+    assert result.error is not None
+    assert result.error.hint == (
+        "For the McSpicy Chicken, which sauce would you like: Tomato Ketchup or No Sauce?"
+    )
+    many = tools.dispatch("add_to_order", {"dish_id": 6}, replace(ctx.ctx, spoken=True))
+    assert many.error is not None
+    assert many.error.hint == "For the Float, which flavour would you like? There are 10 options."
 
 
 def test_a_dish_with_many_options_says_how_many() -> None:

@@ -68,7 +68,7 @@ def test_several_dishes_of_one_kind_are_offered_as_options() -> None:
 
 def test_a_near_miss_asks_do_you_mean() -> None:
     got = classify_item(item(text="diet coke"), DISHES, None)
-    assert got.status == "needs_user" and got.question == "Do you mean Coke?"
+    assert got.status == "needs_user" and got.question == "For the diet coke, did you mean Coke?"
 
 
 def test_spoken_words_find_the_dish_without_a_search() -> None:
@@ -474,3 +474,32 @@ def test_a_size_given_for_a_dish_without_a_meal_is_taken_as_a_choice() -> None:
     asked = Item(kind="add", dish_text="coke", meal_size="Medium", id="1")
     got = classify_item(asked, [dish], None)
     assert got.status == "ready" and got.option_ids == [41] and got.meal_size is None
+
+
+# --- a question put again shows more
+
+NUGGETS = [dish(i, f"Chicken Nuggets {i}pc") for i in range(1, 8)]
+
+
+def test_a_question_lists_three_and_says_there_are_more() -> None:
+    got = classify_item(item(text="chicken nuggets"), NUGGETS, None)
+    assert len(got.candidates) == 3
+    assert got.question is not None and got.question.endswith("Or say more to hear others.")
+
+
+def test_asking_again_about_the_same_dish_widens_the_list_up_to_nine() -> None:
+    from types import SimpleNamespace
+
+    from app.agent.items import Edit, Understanding
+    from app.agent.nodes.supervisor import apply
+
+    menu = SimpleNamespace(dishes=NUGGETS)
+    open_item = classify_item(item(text="chicken nuggets"), NUGGETS, None)
+    again = Understanding(updates=[Edit(id="1.1")])  # "any more?": the id only
+    widened = apply([open_item], again, menu, None, 2)[0]  # type: ignore[arg-type]
+    assert widened.shown == 6 and len(widened.candidates) == 6
+    last = apply([widened], again, menu, None, 3)[0]  # type: ignore[arg-type]
+    assert last.shown == 9 and len(last.candidates) == 7  # all there are
+    named = Understanding(updates=[Edit(id="1.1", dish_text="chicken nuggets 3pc")])
+    done = apply([widened], named, menu, None, 3)[0]  # type: ignore[arg-type]
+    assert done.status == "ready" and done.dish_id == 3  # a new name starts over

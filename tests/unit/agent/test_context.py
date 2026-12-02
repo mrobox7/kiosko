@@ -5,7 +5,7 @@ import re
 
 import pytest
 
-from app.agent.context import open_questions, turn_report
+from app.agent.context import next_question, turn_report
 from app.agent.items import HELD, LOOKUP_DOWN, Item
 from app.agent.prompts import RESPOND_PROMPT
 from app.backend.models import Line, Order
@@ -40,7 +40,7 @@ CASES = [
     (item("search", "done", result="We have burgers."), "ANSWER: We have burgers."),
     (
         item("add", "needs_user", question="Which one?", candidates=["A", "B"]),
-        "ASK: the system asks the customer this right after your reply, so do not ask it or repeat it: Which one? Choices: A, B.",
+        "ASK: the system asks the customer this right after your reply, so do not ask it or repeat it: Which one? A or B?",
     ),
     (
         item(
@@ -157,8 +157,12 @@ def test_every_label_the_report_uses_is_explained_in_the_reply_prompt() -> None:
         assert f"  {label}" in RESPOND_PROMPT, label
 
 
-def test_every_open_question_is_collected_for_code_to_ask() -> None:
-    asking = item("add", "needs_user", question="Which size?", candidates=["S", "M"])
+def test_one_open_question_is_put_at_a_time_in_the_order_said() -> None:
+    first = item("add", "needs_user", question="Which size?", candidates=["S", "M"])
+    second = item("add", "needs_user", question="Which one?", candidates=["A", "B"])
     done = item("remove", "done")
-    assert open_questions([done, asking]) == ["Which size? Choices: S, M."]
-    assert open_questions([done]) == []
+    assert next_question([done, first, second]) == "Which size? S or M?"
+    assert next_question([done, second]) == "Which one? A or B?"
+    assert next_question([done]) == ""
+    report = turn_report([first, second], None)
+    assert "Which size?" in report and "Which one?" not in report  # the model is told of one

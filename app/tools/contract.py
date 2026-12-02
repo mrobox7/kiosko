@@ -91,6 +91,7 @@ class ToolContext:
     usual: tuple[str, ...] = ()  # the dishes the customer orders most, by name
     allergies: tuple[str, ...] = ()  # said this chat; only ever added to
     veg_only: bool = False  # said this chat; once set it stays
+    spoken: bool = False  # the customer is talking, so questions are worded to be heard
 
     @property
     def customer_id(self) -> int | None:

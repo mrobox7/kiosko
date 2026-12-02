@@ -8,11 +8,11 @@ from app.agent.context import (
     FALLBACK,
     has_news,
     history_messages,
-    open_questions,
+    next_question,
     render_people,
     turn_report,
 )
-from app.agent.order_summary import order_summary
+from app.agent.order_summary import changed, order_summary
 from app.agent.prompts import RESPOND_PROMPT, VOICE_PROMPT, outlet_line
 from app.agent.services import Services
 from app.agent.state import State
@@ -45,8 +45,9 @@ def respond(
         Message(role="user", text=state["user_text"]),
     ]
     tally = Tally()
-    summary = order_summary(state.get("order"), items, spoken)
-    asked = " ".join(open_questions(items))
+    asked = next_question(items)
+    # The order is read out once nothing is left to choose, not while a question is still open.
+    summary = "" if asked else order_summary(state.get("order"), items, spoken)
     said = ""
     if has_news(items) or not asked:  # with only questions to put, there is nothing to word
         try:
@@ -68,7 +69,11 @@ def respond(
     # With the order shown, nothing left to choose and not yet placed, code asks what comes next.
     closing = (
         CLOSING
-        if summary and not asked and order and order.status == "draft" and order.lines
+        if (summary or changed(items))
+        and not asked
+        and order
+        and order.status == "draft"
+        and order.lines
         else ""
     )
     tail = gap.join(part for part in (summary, asked, closing) if part)

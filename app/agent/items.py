@@ -8,6 +8,7 @@ from typing import Any, Literal
 from pydantic import BaseModel, Field
 
 from app.backend.models import Allergen
+from app.menu.fuzzy import SHOWN
 
 Kind = Literal[
     "add",
@@ -84,4 +85,5 @@ class Item(Draft):
     option_ids: list[int] = Field(default_factory=list)
     question: str | None = None  # set when the customer must choose
     candidates: list[str] = Field(default_factory=list)
+    shown: int = SHOWN  # dishes its question lists; grows each time the question is put again
     result: Any = None  # set when done or failed; a search answer lives here
